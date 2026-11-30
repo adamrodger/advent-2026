@@ -13,12 +13,16 @@ sude apt install git-crypt
 cargo install cargo-aoc
 ```
 
-Set `AOC_COOKIE` to the value of your Advent of Code `session` cookie, then
-scaffold a day (the script downloads its input, creates a two-digit module,
-and registers the module in `src/lib.rs`):
+Set your Advent of Code session token once with `cargo-aoc`:
 
 ```sh
-export AOC_COOKIE=your-session-cookie
+cargo aoc credentials your-session-token
+```
+
+Then scaffold a day (the script downloads its input with `cargo-aoc`, creates a
+two-digit module, and registers the module in `src/lib.rs`):
+
+```sh
 ./start-day.sh 1
 ```
 

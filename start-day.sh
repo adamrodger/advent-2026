@@ -12,30 +12,17 @@ if (( day < 1 || day > 25 )); then
     exit 2
 fi
 
-if [[ -z ${AOC_COOKIE:-} ]]; then
-    echo "AOC_COOKIE is not set" >&2
-    exit 1
-fi
-
 day_padded=$(printf '%02d' "$day")
 module="day${day_padded}"
 module_path="src/${module}.rs"
-input_dir="input/2026"
-input_path="${input_dir}/day${day}.txt"
+input_path="input/2026/day${day}.txt"
 
 if [[ -e $module_path || -e $input_path ]] || grep -qE "^mod ${module};$" src/lib.rs; then
     echo "Day ${day_padded} is already scaffolded" >&2
     exit 1
 fi
 
-mkdir -p "$input_dir"
-temp_input=$(mktemp "${input_dir}/.day${day}.XXXXXX")
-trap 'rm -f "$temp_input"' EXIT
-
-curl --fail --location --silent --show-error \
-    --cookie "session=${AOC_COOKIE}" \
-    --output "$temp_input" \
-    "https://adventofcode.com/2026/day/${day}/input"
+cargo aoc input --day "$day" --year 2026
 
 cat > "$module_path" <<EOF
 use aoc_runner_derive::{aoc, aoc_generator};
@@ -77,8 +64,6 @@ mod tests {
 EOF
 
 sed -i "/^aoc_lib!/i mod ${module};" src/lib.rs
-mv "$temp_input" "$input_path"
-trap - EXIT
 
 cargo fmt --all
-echo "Scaffolded $modele_path and downloaded $input_path"
+echo "Scaffolded $module_path and downloaded $input_path"
