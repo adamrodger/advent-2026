@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install git-crypt
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes git-crypt
+
+      - name: Unlock encrypted inputs
+        env:
+          GIT_CRYPT_KEY: ${{ secrets.GIT_CRYPT_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$GIT_CRYPT_KEY" || {
+            echo "Configure the base64-encoded GIT_CRYPT_KEY repository secret." >&2
+            exit 1
+          }
+          printf '%s' "$GIT_CRYPT_KEY" | base64 --decode | git-crypt unlock -
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
