@@ -1,3 +1,10 @@
 use aoc_runner_derive::aoc_lib;
 
+mod day01;
 aoc_lib! { year = 2026 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Part {
+    One,
+    Two,
+}
