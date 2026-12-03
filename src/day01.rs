@@ -7,10 +7,7 @@ pub struct Parcel(usize);
 
 #[aoc_generator(day1)]
 pub fn generator(input: &str) -> Vec<Parcel> {
-    input
-        .lines()
-        .map(|l| Parcel(l.trim().parse().unwrap()))
-        .collect()
+    input.lines().map(|l| Parcel(l.trim().parse().unwrap())).collect()
 }
 
 #[aoc(day1, part1)]
@@ -37,11 +34,7 @@ fn solve(input: &[Parcel], part: Part) -> usize {
         ordered.reverse();
     }
 
-    ordered
-        .into_iter()
-        .take(3)
-        .map(|(parcel, _)| parcel.0)
-        .product()
+    ordered.into_iter().take(3).map(|(parcel, _)| parcel.0).product()
 }
 
 #[cfg(test)]

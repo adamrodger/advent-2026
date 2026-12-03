@@ -24,9 +24,10 @@ pub fn generator(input: &str) -> HashSet<Tree> {
         .lines()
         .enumerate()
         .flat_map(|(y, line)| {
-            line.trim().chars().enumerate().filter_map(move |(x, c)| {
-                if c == '#' { Some(Tree { x, y }) } else { None }
-            })
+            line.trim()
+                .chars()
+                .enumerate()
+                .filter_map(move |(x, c)| if c == '#' { Some(Tree { x, y }) } else { None })
         })
         .collect()
 }
@@ -53,10 +54,7 @@ pub fn part1(input: &HashSet<Tree>) -> usize {
             let bottom_left = top_left + (0, d);
             let bottom_right = top_left + (d, d);
 
-            if input.contains(&top_right)
-                && input.contains(&bottom_left)
-                && input.contains(&bottom_right)
-            {
+            if input.contains(&top_right) && input.contains(&bottom_left) && input.contains(&bottom_right) {
                 count += 1;
             }
         }
