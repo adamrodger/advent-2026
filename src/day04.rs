@@ -12,9 +12,7 @@ pub fn part2(input: &str) -> usize {
 }
 
 fn check_barcode(barcode: &[u8]) -> usize {
-    (1..=barcode.len())
-        .find(|&s| is_valid_section_length(barcode, s))
-        .unwrap()
+    (1..=barcode.len()).find(|&s| is_valid_section_length(barcode, s)).unwrap()
 }
 
 fn is_valid_section_length(barcode: &[u8], section_length: usize) -> bool {
