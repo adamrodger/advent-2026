@@ -43,6 +43,19 @@ impl FromStr for Instruction {
     }
 }
 
+impl Instruction {
+    pub fn transform(&self, current: usize) -> usize {
+        match self {
+            Instruction::Backspace => current / 10,
+            Instruction::Octal => format!("{:o}", current).parse().unwrap(), // nice maths way to do this?
+            Instruction::Multiply(n) => current * n,
+            Instruction::Divide(n) => current / n,
+            Instruction::Append(n) => current * 10 + n,
+            Instruction::Replace(a, b) => current.to_string().replace(a, b).parse().unwrap(), // nice maths way to do this?
+        }
+    }
+}
+
 #[aoc_generator(day5)]
 pub fn generator(input: &str) -> Vec<Instruction> {
     input
@@ -62,8 +75,10 @@ pub fn part1(input: &[Instruction]) -> usize {
 }
 
 #[aoc(day5, part2)]
-pub fn part2(_input: &[Instruction]) -> usize {
-    todo!("implement day 5 part 2")
+pub fn part2(input: &[Instruction]) -> usize {
+    let mut seen = HashSet::new();
+    visit_2(0, input, &mut seen);
+    seen.iter().sum()
 }
 
 fn visit(current: usize, remaining: usize, instructions: &[Instruction], seen: &mut HashSet<usize>) {
@@ -73,18 +88,20 @@ fn visit(current: usize, remaining: usize, instructions: &[Instruction], seen: &
     }
 
     for i in instructions {
-        visit(transform(current, i), remaining - 1, instructions, seen);
+        let next = i.transform(current);
+        visit(next, remaining - 1, instructions, seen);
     }
 }
 
-fn transform(current: usize, instruction: &Instruction) -> usize {
-    match instruction {
-        Instruction::Backspace => current / 10,
-        Instruction::Octal => format!("{:o}", current).parse().unwrap(), // nice maths way to do this?
-        Instruction::Multiply(n) => current * n,
-        Instruction::Divide(n) => current / n,
-        Instruction::Append(n) => current * 10 + n,
-        Instruction::Replace(a, b) => current.to_string().replace(a, b).parse().unwrap(), // nice maths way to do this?
+fn visit_2(current: usize, instructions: &[Instruction], seen: &mut HashSet<usize>) {
+    if !seen.insert(current) {
+        return;
+    }
+
+    for i in instructions {
+        let next = i.transform(current);
+        let next = if next < 10_000 { next } else { current };
+        visit_2(next, instructions, seen);
     }
 }
 
@@ -111,6 +128,6 @@ mod tests {
 
     #[test]
     fn test_part2() {
-        assert_eq!(part2(&generator(INPUT)), 0);
+        assert_eq!(part2(&generator(INPUT)), 42615836);
     }
 }
