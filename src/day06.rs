@@ -129,7 +129,7 @@ pub fn part1(tiles: &HashMap<usize, Tile>) -> usize {
 
     // now we have 2 parallel sides, we know the 'radius' (half way point). We need to go from
     // that tile 'inwards' by the 'radius' of the square
-    let radius = side_1.len() % 2;
+    let radius = side_1.len() / 2;
     let mid_1 = side_1[radius];
     let mid_2 = side_2[radius];
     let reachable_1 = reachable(tiles, mid_1, radius);
@@ -147,18 +147,19 @@ pub fn part2(_input: &HashMap<usize, Tile>) -> usize {
 /// Starting at a corner, finds a side of the square (i.e. to another corner by walking the edge tiles)
 fn find_side<'a>(tiles: &'a HashMap<usize, Tile>, start: &'a Tile) -> Vec<&'a Tile> {
     let mut current = start;
-    let mut path = Vec::new();
-    path.push(current);
+    let mut path = Vec::from([start]);
+    let mut visited = HashSet::from([start.id]);
 
     loop {
         let next = current
             .connections
             .iter()
+            .filter(|&t| !visited.contains(t)) // check by ID - why is by ref not working?
             .map(|c| &tiles[c])
-            .filter(|t| !path.contains(t))
             .find(|&c| c.is_edge() || c.is_corner())
-            .unwrap();
+            .expect("Should have exactly one edge to step onto");
 
+        visited.insert(next.id);
         path.push(next);
         current = next;
 
@@ -214,6 +215,23 @@ mod tests {
 8-3";
 
         assert_eq!(part1(&generator(EXAMPLE)), 6);
+    }
+
+    #[test]
+    fn find_side_ends_at_a_different_corner() {
+        let tiles = generator(
+            "1-2,4
+2-3,5
+3-6
+4-7",
+        );
+        let start = &tiles[&1];
+
+        let side = find_side(&tiles, start);
+
+        assert!(side.first().unwrap().is_corner());
+        assert!(side.last().unwrap().is_corner());
+        assert_ne!(side.first().unwrap().id, side.last().unwrap().id);
     }
 
     #[test]
