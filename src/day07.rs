@@ -1,9 +1,6 @@
 use {
     aoc_runner_derive::{aoc, aoc_generator},
-    std::{
-        collections::{HashMap, HashSet},
-        str::FromStr,
-    },
+    std::{collections::HashMap, str::FromStr},
 };
 
 pub enum Location {
@@ -70,61 +67,10 @@ pub fn part1(input: &[Location]) -> String {
     format!("{x},{y}")
 }
 
-#[aoc(day7, part2)]
-pub fn part2(input: &[Location]) -> String {
-    let locations = input
-        .iter()
-        .map(|i| match i {
-            Location::Known(id, _, _) => (id.as_str(), i),
-            Location::Relative(id, _, _, _) => (id.as_str(), i),
-            Location::Between(id, _, _) => (id.as_str(), i),
-        })
-        .collect();
-
-    let mut known = HashMap::new();
-
-    // doesn't work because we eventually hit a node which is unknown
-    let (_x, _y) = locate("X", &locations, &mut known);
-
-    // print out all the locations that we now know about maybe?
-    // let min_x = known.iter().map(|(k, v)| v.0).min().unwrap();
-    // let min_y = known.iter().map(|(x, v)| v.1).min().unwrap();
-
-    // let transformed = known.iter().map(|(k, v)| (v.0 - min_x, v.1 - min_y)).collect::<HashSet<_>>();
-    // let width = transformed.iter().map(|t| t.0).max().unwrap();
-    // let height = transformed.iter().map(|t| t.1).max().unwrap();
-
-    // let mut map = String::new();
-
-    // for y in 0..height {
-    //     for x in 0..width {
-    //         if transformed.contains(&(x, y)) {
-    //             map.push('#');
-    //         } else {
-    //             map.push(' ');
-    //         }
-    //     }
-    //     map.push('\n');
-    // }
-
-    // map
-
-    // that was too big to read manually. try to find a point where it can form a cross with the points around it
-    let deltas = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
-    let points = known.values().collect::<HashSet<_>>();
-
-    for &point in points.iter() {
-        let corners = deltas.map(|d| (point.0 + d.0, point.1 + d.1));
-
-        if corners.iter().all(|c| points.contains(c)) {
-            return format!("{},{}", point.0, point.1);
-        }
-    }
-
-    unreachable!()
-    //format!("{x},{y}")
-}
-
+/// Locate the given target. If it's not yet determinable then we recurse to find its requirements until they're all known
+///
+/// This doesn't work for part 2 because there are a mumber of unknowns, and the input is crafted so you can't easily
+/// determine them - e.g. there are multiple nodes at the same location, and sometimes coordinates are fractional
 fn locate<'a>(target: &'a str, locations: &'a HashMap<&'a str, &'_ Location>, known: &'_ mut HashMap<&'a str, (i32, i32)>) -> (i32, i32) {
     if let Some((x, y)) = known.get(target) {
         return (*x, *y);
@@ -149,6 +95,94 @@ fn locate<'a>(target: &'a str, locations: &'a HashMap<&'a str, &'_ Location>, kn
     (x, y)
 }
 
+struct Equation<'a> {
+    rhs: (f64, f64),
+    terms: HashMap<&'a str, f64>,
+}
+
+impl<'a> From<&'a Location> for Equation<'a> {
+    fn from(location: &'a Location) -> Self {
+        let mut terms: HashMap<&'a str, f64> = HashMap::new();
+
+        let rhs = match location {
+            Location::Known(id, x, y) => {
+                terms.insert(id.as_str(), 1.0);
+                (*x as f64, *y as f64)
+            }
+            Location::Relative(id, dx, dy, other) => {
+                *terms.entry(id.as_str()).or_insert(0.0) += 1.0;
+                *terms.entry(other.as_str()).or_insert(0.0) -= 1.0;
+                (*dx as f64, *dy as f64)
+            }
+            Location::Between(id, left, right) => {
+                *terms.entry(id.as_str()).or_insert(0.0) += 2.0;
+                *terms.entry(left.as_str()).or_insert(0.0) -= 1.0;
+                *terms.entry(right.as_str()).or_insert(0.0) -= 1.0;
+                (0.0, 0.0)
+            }
+        };
+
+        terms.retain(|_, v| v.abs() > 1e-9);
+        Self { rhs, terms }
+    }
+}
+
+#[aoc(day7, part2)]
+pub fn part2(input: &[Location]) -> String {
+    /*
+    Had to look up this one - pretty much can't take credit for it. Most people used z3
+    by the looks of things, but this is a version with Gaussian elimination and no deps
+
+    But like I say, essentially not my work at all. Wouldn't have got this one myself
+     */
+
+    let mut eqs: Vec<_> = input.iter().map(Equation::from).collect();
+
+    for i in 0..eqs.len() {
+        let Some(&pivot) = eqs[i].terms.keys().next() else {
+            continue;
+        };
+
+        let coeff = eqs[i].terms[pivot];
+
+        eqs[i].rhs.0 /= coeff;
+        eqs[i].rhs.1 /= coeff;
+
+        for val in eqs[i].terms.values_mut() {
+            *val /= coeff;
+        }
+
+        let (left, right) = eqs.split_at_mut(i);
+        let (pivot_eq, right) = right.split_first_mut().unwrap();
+
+        for other in left.iter_mut().chain(right.iter_mut()) {
+            let Some(&factor) = other.terms.get(pivot) else {
+                continue;
+            };
+
+            other.rhs.0 -= pivot_eq.rhs.0 * factor;
+            other.rhs.1 -= pivot_eq.rhs.1 * factor;
+
+            for (&var, &c) in &pivot_eq.terms {
+                let entry = other.terms.entry(var).or_insert(0.0);
+                *entry -= c * factor;
+
+                if entry.abs() <= 1e-9 {
+                    other.terms.remove(var);
+                }
+            }
+        }
+    }
+
+    let (x, y) = eqs
+        .iter()
+        .find(|eq| eq.terms.contains_key("X"))
+        .map(|eq| eq.rhs)
+        .expect("Could not solve for X");
+
+    format!("{},{}", x.round() as i64, y.round() as i64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,12 +196,6 @@ mod tests {
 
     #[test]
     fn test_part2() {
-        let actual = part2(&generator(INPUT));
-
-        // let file = File::create("/tmp/output.txt").unwrap();
-        // let mut writer = BufWriter::new(file);
-        // writer.write_all(actual.as_bytes()).unwrap();
-
-        assert_eq!(actual, "");
+        assert_eq!(part2(&generator(INPUT)), "14259,14236");
     }
 }
