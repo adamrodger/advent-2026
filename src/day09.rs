@@ -56,6 +56,21 @@ impl From<char> for Tile {
     }
 }
 
+impl From<&Tile> for char {
+    fn from(value: &Tile) -> Self {
+        match value {
+            Tile::Obstruction => '#',
+            Tile::Damaged => '.',
+            Tile::Vertical => '|',
+            Tile::Horizontal => '-',
+            Tile::TopLeft => 'F',
+            Tile::TopRight => '7',
+            Tile::BottomLeft => 'L',
+            Tile::BottomRight => 'J',
+        }
+    }
+}
+
 impl Tile {
     /// Returns the set of ports this tile has open for connections
     pub fn ports(&self) -> Ports {
@@ -94,6 +109,20 @@ impl Tile {
             val if val == MASK_LEFT | MASK_RIGHT => Tile::Horizontal,
             _ => return None, // TODO: Isn't this unreachable? Check later
         })
+    }
+
+    /// The base score of this tile when scoring the board
+    pub fn base_score(&self) -> usize {
+        match self {
+            Tile::Obstruction => 0,
+            Tile::Damaged => 0,
+            Tile::Vertical => 2,
+            Tile::Horizontal => 3,
+            Tile::TopLeft => 5,
+            Tile::TopRight => 7,
+            Tile::BottomLeft => 11,
+            Tile::BottomRight => 13,
+        }
     }
 }
 
@@ -140,7 +169,7 @@ impl Board {
     }
 
     /// Check which adjacent non-damaged spaces have ports connecting to this point
-    pub fn connections(&self, point: &Point) -> Ports {
+    pub fn dangling(&self, point: &Point) -> Ports {
         self.adjacent(point)
             .into_iter()
             .filter(|(_, other_mask, tile)| !matches!(tile, Tile::Damaged) && tile.connects(*other_mask))
@@ -156,18 +185,7 @@ impl Board {
                 let point = Point { x: x as i32, y: y as i32 };
                 let tile = self.tiles.get(&point).unwrap();
 
-                let base_score = match tile {
-                    Tile::Obstruction => continue,
-                    Tile::Damaged => continue,
-                    Tile::Vertical => 2,
-                    Tile::Horizontal => 3,
-                    Tile::TopLeft => 5,
-                    Tile::TopRight => 7,
-                    Tile::BottomLeft => 11,
-                    Tile::BottomRight => 13,
-                };
-
-                total += base_score * (1 + y + (x * 1000));
+                total += tile.base_score() * (1 + y + (x * 1000));
             }
         }
 
@@ -183,17 +201,7 @@ impl Board {
             for x in 0..=self.width {
                 let point = Point { x: x as i32, y: y as i32 };
                 let tile = self.tiles.get(&point).unwrap();
-
-                output.push(match tile {
-                    Tile::Obstruction => '#',
-                    Tile::Damaged => '.',
-                    Tile::Vertical => '|',
-                    Tile::Horizontal => '-',
-                    Tile::TopLeft => 'F',
-                    Tile::TopRight => '7',
-                    Tile::BottomLeft => 'L',
-                    Tile::BottomRight => 'J',
-                });
+                output.push(tile.into());
             }
             output.push('\n');
         }
@@ -247,16 +255,7 @@ pub fn part1(input: &Board) -> usize {
                     continue;
                 }
 
-                let open = board.open(&point);
-
-                let replacement = Tile::from_connections(open).or_else(|| {
-                    if open.count_ones() >= 2 {
-                        // see if we've got exactly two non-damaged tiles we could use instead
-                        Tile::from_connections(board.connections(&point))
-                    } else {
-                        None
-                    }
-                });
+                let replacement = Tile::from_connections(board.open(&point)).or_else(|| Tile::from_connections(board.dangling(&point)));
 
                 if let Some(replacement) = replacement {
                     board.tiles.entry(point).and_modify(|e| *e = replacement);
