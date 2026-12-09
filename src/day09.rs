@@ -12,6 +12,14 @@ const MASK_BOTTOM: u8 = 0b0100;
 const MASK_LEFT: u8 = 0b0010;
 const MASK_RIGHT: u8 = 0b0001;
 
+// a port, the opposite port, and the delta to get to the adjacent tile
+const DIRECTIONS: [(Ports, Ports, (i32, i32)); 4] = [
+    (MASK_TOP, MASK_BOTTOM, (0, -1)),
+    (MASK_BOTTOM, MASK_TOP, (0, 1)),
+    (MASK_LEFT, MASK_RIGHT, (-1, 0)),
+    (MASK_RIGHT, MASK_LEFT, (1, 0)),
+];
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Point {
     x: i32,
@@ -258,7 +266,7 @@ pub fn part1(input: &Board) -> usize {
                 let replacement = Tile::from_connections(board.open(&point)).or_else(|| Tile::from_connections(board.dangling(&point)));
 
                 if let Some(replacement) = replacement {
-                    board.tiles.entry(point).and_modify(|e| *e = replacement);
+                    *board.tiles.get_mut(&point).expect("No tile at given location somehow") = replacement;
                     placed = true;
                 }
             }
@@ -272,8 +280,114 @@ pub fn part1(input: &Board) -> usize {
 }
 
 #[aoc(day9, part2)]
-pub fn part2(_input: &Board) -> usize {
-    todo!("implement day 9 part 2")
+pub fn part2(input: &Board) -> usize {
+    let mut candidates: HashMap<Point, Ports> = input.tiles.iter().map(|(point, tile)| (*point, tile.ports())).collect();
+    let mut placed = true;
+
+    // try to keep placing new tiles until we can't place any more
+    while placed {
+        placed = false;
+
+        for y in 0..=input.height {
+            for x in 0..=input.width {
+                let point = Point { x: x as i32, y: y as i32 };
+                let possibilities = candidates[&point];
+
+                if possibilities.count_ones() <= 2 {
+                    // already resolved
+                    continue;
+                }
+
+                let mut open = 0;
+                let mut confirmed = 0;
+
+                for (direction, opposite, delta) in DIRECTIONS {
+                    if possibilities & direction == 0 {
+                        // can't connect in this direction
+                        continue;
+                    }
+
+                    let adjacent = point + delta;
+                    let adjacent_ports = candidates.get(&adjacent).copied().unwrap_or(0);
+
+                    if adjacent_ports & opposite != 0 {
+                        // the adjacent tile has a port that can connect to this tile
+                        open |= direction;
+
+                        if adjacent_ports.count_ones() == 2 {
+                            // the adjacent tile is resolved, so this direction must be resolved as well
+                            confirmed |= direction;
+                        }
+                    }
+                }
+
+                if confirmed.count_ones() == 2 {
+                    // we have a confirmed connection, so we can resolve this tile
+                    open = confirmed;
+                } else if confirmed.count_ones() == 1 && open.count_ones() > 2 {
+                    // we have a single confirmed connection, but multiple open connections, so we can try to resolve
+                    // this tile by following the confirmed connection
+                    let (_, back, delta) = DIRECTIONS
+                        .iter()
+                        .find(|(direction, _, _)| confirmed & direction != 0)
+                        .copied()
+                        .expect("A single confirmed direction must exist");
+
+                    let mut endpoint = point + delta;
+                    let mut incoming = back;
+                    let mut reached_unresolved = false;
+
+                    for _ in 0..candidates.len() {
+                        let Some(&ports) = candidates.get(&endpoint) else {
+                            // stay in bounds
+                            break;
+                        };
+
+                        if ports.count_ones() != 2 {
+                            // we reached a tile that is not resolved, so we can't resolve this tile
+                            reached_unresolved = ports.count_ones() > 2;
+                            break;
+                        }
+
+                        let next_direction = ports & !incoming;
+
+                        let Some((_, next_back, next_delta)) =
+                            DIRECTIONS.iter().find(|(direction, _, _)| *direction == next_direction).copied()
+                        else {
+                            // we reached a dead end, so we can't resolve this tile
+                            break;
+                        };
+
+                        endpoint = endpoint + next_delta;
+                        incoming = next_back;
+                    }
+
+                    if reached_unresolved
+                        && let Some((direction, _, _)) = DIRECTIONS.iter().find(|(_, _, delta)| point + *delta == endpoint)
+                    {
+                        // we reached an unresolved tile, so we can eliminate the direction that leads to it
+                        open &= !direction;
+                    }
+                }
+
+                if candidates.insert(point, open) != Some(open) {
+                    placed = true;
+                }
+            }
+        }
+    }
+
+    let mut board = input.clone();
+
+    for (point, ports) in candidates {
+        let tile = board.tiles.get_mut(&point).expect("Missing tile on board");
+
+        if !matches!(tile, Tile::Obstruction) {
+            *tile = Tile::from_connections(ports).expect("Part 2 did not resolve every tile");
+        }
+    }
+
+    board.score()
 }
 
 #[cfg(test)]
@@ -341,6 +455,6 @@ L...#...-.
 
     #[test]
     fn test_part2() {
-        assert_eq!(part2(&generator(INPUT)), 0);
+        assert_eq!(part2(&generator(INPUT)), 8696750819);
     }
 }
