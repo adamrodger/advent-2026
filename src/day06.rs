@@ -1,10 +1,9 @@
+use aoc_runner_derive::{aoc, aoc_generator};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     hash::Hash,
     str::FromStr,
 };
-
-use aoc_runner_derive::{aoc, aoc_generator};
 
 #[derive(Debug, Clone, Eq)]
 pub struct Tile {
@@ -89,54 +88,27 @@ pub fn generator(input: &str) -> HashMap<usize, Tile> {
 
 #[aoc(day6, part1)]
 pub fn part1(tiles: &HashMap<usize, Tile>) -> usize {
-    // let mut tiles: HashMap<usize, Tile> = input.iter().map(|t| (t.id, t.clone())).collect();
+    let corners = tiles.values().filter(|tile| tile.is_corner()).collect::<Vec<_>>();
+    assert_eq!(corners.len(), 4, "Square must have 4 corners");
 
-    // // set the connections to bi-directional
-    // // grrrrr - might need to invent a new tile if it wasn't a top-level instruction
-    // let directed_connections: Vec<(usize, usize)> = tiles
-    //     .values()
-    //     .flat_map(|tile| tile.connections.iter().map(|&connection| (tile.id, connection)).collect::<Vec<_>>())
-    //     .collect();
+    // walk out from each corner simultaneously until only one is left - that must be the centre tile
+    let mut seen = corners.iter().map(|corner| corner.id).collect::<HashSet<_>>();
+    let mut todo = VecDeque::from(seen.iter().copied().collect::<Vec<_>>());
 
-    // for (from, to) in directed_connections {
-    //     if let Some(tile) = tiles.get_mut(&to) {
-    //         tile.connections.insert(from);
-    //     } else {
-    //         let id = to;
-    //         let mut connections = HashSet::new();
-    //         connections.insert(from);
-    //         tiles.insert(to, Tile { id, connections });
-    //     }
-    // }
+    while let Some(id) = todo.pop_front() {
+        for &connection in &tiles[&id].connections {
+            if seen.insert(connection) {
+                todo.push_back(connection);
+            }
+        }
 
-    // start from a corner and walk outwards along edge connections until you hit another corner
-    // then you have a path, so you know the square's diameter
-    let corner_1: &Tile = tiles.values().find(|&t| t.is_corner()).unwrap();
-    let side_1 = find_side(tiles, corner_1);
+        if seen.len() == tiles.len() - 1 {
+            // only one tile left - so it must be the centre
+            return tiles.values().find(|tile| !seen.contains(&tile.id)).unwrap().id;
+        }
+    }
 
-    // now we have the path along one edge - find the parallel edge (every other edge + corner)
-    let side_2 = tiles
-        .values()
-        .filter(|t| t.is_corner() && !side_1.contains(t))
-        .map(|corner| find_side(tiles, corner))
-        .find(|side| side.iter().filter(|tile| tile.is_corner()).all(|corner| !side_1.contains(corner)))
-        .expect("No parallel side found");
-
-    // too lazy to make sure we didn't walk a perpendicular instead of parallel side
-    assert_eq!(side_1.len(), side_2.len(), "Sides must be same length");
-    assert!(side_1.len() % 2 == 1, "Side must have odd length");
-    assert!(!side_1.iter().any(|t| side_2.contains(t)), "Sides must not overlap");
-
-    // now we have 2 parallel sides, we know the 'radius' (half way point). We need to go from
-    // that tile 'inwards' by the 'radius' of the square
-    let radius = side_1.len() / 2;
-    let mid_1 = side_1[radius];
-    let mid_2 = side_2[radius];
-    let reachable_1 = reachable(tiles, mid_1, radius);
-    let reachable_2 = reachable(tiles, mid_2, radius);
-
-    // the only tile that both could reach should be the centre point
-    reachable_1.intersection(&reachable_2).next().expect("No overlapping points").id
+    unreachable!("There should be one tile an equal distance from every corner");
 }
 
 #[aoc(day6, part2)]
@@ -191,12 +163,12 @@ pub fn part2(tiles: &HashMap<usize, Tile>) -> String {
        The light with ID 3 goes at coordinates 56,35.
     */
 
-    for row in grid.iter() {
-        for col in row.iter() {
-            print!("{:5}", col.id)
-        }
-        println!()
-    }
+    // for row in grid.iter() {
+    //     for col in row.iter() {
+    //         print!("{:5}", col.id)
+    //     }
+    //     println!()
+    // }
 
     // this is a cheat - found by printing the grid and looking at the 2026 offset from the 1 offset (see the test comment below)
     let x = 47 - 2;
@@ -242,33 +214,6 @@ fn find_side<'a>(tiles: &'a HashMap<usize, Tile>, start: &'a Tile) -> Vec<&'a Ti
     }
 
     path
-}
-
-/// find all the other tiles reachable from the starting tile in exactly the given number of steps
-fn reachable<'a>(tiles: &'a HashMap<usize, Tile>, start: &'a Tile, limit: usize) -> HashSet<&'a Tile> {
-    let mut found = HashSet::new();
-    let mut seen = HashSet::new();
-    let mut todo = VecDeque::new();
-
-    todo.push_front((start, 0));
-
-    while let Some((tile, steps)) = todo.pop_front() {
-        if !seen.insert(tile) {
-            continue;
-        }
-
-        if steps == limit {
-            found.insert(tile);
-            continue;
-        }
-
-        for c in tile.connections.iter() {
-            let connection = &tiles[c];
-            todo.push_back((connection, steps + 1));
-        }
-    }
-
-    found
 }
 
 #[cfg(test)]
